@@ -2,12 +2,8 @@
 
 #include <audioclient.h>
 #include <combaseapi.h>
-#include <flutter/encodable_value.h>
-#include <flutter/event_channel.h>
 #include <flutter/event_stream_handler_functions.h>
-#include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
-#include <functiondiscoverykeys_devpkey.h>
 #include <mmdeviceapi.h>
 #include <propsys.h>
 #include <sapi.h>
@@ -22,6 +18,10 @@
 #endif
 
 namespace {
+
+const PROPERTYKEY kPkeyDeviceFriendlyName = {
+    {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}},
+    14};
 
 std::wstring Utf8ToWide(const std::string& utf8) {
   if (utf8.empty()) return L"";
@@ -94,7 +94,7 @@ std::vector<flutter::EncodableMap> EnumerateEndpoints(EDataFlow flow, const char
       if (SUCCEEDED(device->OpenPropertyStore(STGM_READ, &props)) && props) {
         PROPVARIANT var;
         PropVariantInit(&var);
-        if (SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &var)) && var.vt == VT_LPWSTR && var.pwszVal) {
+        if (SUCCEEDED(props->GetValue(kPkeyDeviceFriendlyName, &var)) && var.vt == VT_LPWSTR && var.pwszVal) {
           name = WideToUtf8(var.pwszVal);
         }
         PropVariantClear(&var);
@@ -168,11 +168,11 @@ ThongAmNativeBridge::~ThongAmNativeBridge() {
 }
 
 void ThongAmNativeBridge::RegisterChannels(flutter::FlutterEngine* engine) {
-  auto method_channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+  method_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       engine->messenger(), "com.thongam.app/audio",
       &flutter::StandardMethodCodec::GetInstance());
 
-  method_channel->SetMethodCallHandler(
+  method_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         const auto& method = call.method_name();
@@ -246,7 +246,7 @@ void ThongAmNativeBridge::RegisterChannels(flutter::FlutterEngine* engine) {
         result->NotImplemented();
       });
 
-  auto event_channel = std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
+  event_channel_ = std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
       engine->messenger(), "com.thongam.app/audio_chunks",
       &flutter::StandardMethodCodec::GetInstance());
 
@@ -264,7 +264,7 @@ void ThongAmNativeBridge::RegisterChannels(flutter::FlutterEngine* engine) {
         event_sink_.reset();
         return nullptr;
       });
-  event_channel->SetStreamHandler(std::move(handler));
+  event_channel_->SetStreamHandler(std::move(handler));
 }
 
 bool ThongAmNativeBridge::SetExcludeFromCapture(bool exclude) {

@@ -1,7 +1,10 @@
 #ifndef RUNNER_THONGAM_NATIVE_BRIDGE_H_
 #define RUNNER_THONGAM_NATIVE_BRIDGE_H_
 
+#include <flutter/encodable_value.h>
+#include <flutter/event_channel.h>
 #include <flutter/flutter_engine.h>
+#include <flutter/method_channel.h>
 #include <windows.h>
 
 #include <atomic>
@@ -11,12 +14,6 @@
 #include <string>
 #include <thread>
 #include <vector>
-
-namespace flutter {
-template <typename T>
-class EventSink;
-class EncodableValue;
-}  // namespace flutter
 
 class ThongAmNativeBridge {
  public:
@@ -33,6 +30,8 @@ class ThongAmNativeBridge {
   void EmitWavChunk(const std::vector<uint8_t>& wav_bytes);
 
   HWND hwnd_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> method_channel_;
+  std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>> event_channel_;
   std::atomic<bool> capturing_{false};
   std::thread capture_thread_;
   std::mutex sink_mutex_;
