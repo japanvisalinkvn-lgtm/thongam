@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Thong Am - Phien dich cuoc goi, livestream va bien ban hop AI da ngon ngu">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Thông Âm">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Thông Âm — Phiên dịch Cuộc gọi & Livestream</title>
+  <link rel="manifest" href="manifest.json">
+  <script>
+    window.thongAmSpeech = {
+      canRecognize: function () {
+        return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+      },
+      speak: function (text, locale) {
+        if (!window.speechSynthesis || !text) return false;
+        window.speechSynthesis.cancel();
+        var u = new SpeechSynthesisUtterance(text);
+        u.lang = locale || 'en-US';
+        u.rate = 1.0;
+        window.speechSynthesis.speak(u);
+        return true;
+      },
+      listenOnce: function (locale) {
+        return new Promise(function (resolve) {
+          var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) { resolve(''); return; }
+          if (window._taActiveRec) {
+            try { window._taActiveRec.abort(); } catch (e) {}
+          }
+          var rec = new SR();
+          window._taActiveRec = rec;
+          rec.lang = locale || 'vi-VN';
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          var settled = false;
+          rec.onresult = function (ev) {
+            settled = true;
+            var txt = (ev.results && ev.results[0] && ev.results[0][0])
+              ? ev.results[0][0].transcript
+              : '';
+            resolve(txt || '');
+          };
+          rec.onerror = function () {
+            if (!settled) { settled = true; resolve(''); }
+          };
+          rec.onend = function () {
+            if (!settled) { settled = true; resolve(''); }
+          };
+          try { rec.start(); } catch (e) { resolve(''); }
+        });
+      },
+      stopListening: function () {
+        window._taContinuousOn = false;
+        if (window._taContinuousRec) {
+          try { window._taContinuousRec.stop(); } catch (e) {}
+          window._taContinuousRec = null;
+        }
+        if (window._taActiveRec) {
+          try { window._taActiveRec.stop(); } catch (e) {}
+          window._taActiveRec = null;
+        }
+      },
+      startContinuous: function (locale, onSentence) {
+        var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) return false;
+        window.thongAmSpeech.stopListening();
+        window._taContinuousOn = true;
+        function launch() {
+          if (!window._taContinuousOn) return;
+          var rec = new SR();
+          window._taContinuousRec = rec;
+          rec.lang = locale || 'en-US';
+          rec.continuous = true;
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          rec.onresult = function (ev) {
+            for (var i = ev.resultIndex; i < ev.results.length; i++) {
+              if (ev.results[i].isFinal && ev.results[i][0]) {
+                var txt = (ev.results[i][0].transcript || '').trim();
+                if (txt && onSentence) onSentence(txt);
+              }
+            }
+          };
+          rec.onend = function () {
+            if (window._taContinuousOn) {
+              setTimeout(launch, 250);
+            }
+          };
+          rec.onerror = function (ev) {
+            if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
+              window._taContinuousOn = false;
+            }
+          };
+          try { rec.start(); } catch (e) {}
+        }
+        launch();
+        return true;
+      }
+    };
+  </script>
+</head>
+<body>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

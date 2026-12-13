@@ -1,0 +1,112 @@
+name: Deploy Web 24/7 & Publish Android APK + Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "thongam-deploy"
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: dart analyze
+      - run: flutter test
+
+  deploy-web-pages:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build web --release --base-href "/thongam/"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  build-android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk ThongAm-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThongAm-Android-APK
+          path: ThongAm-Android.apk
+
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Package Windows release zip
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ThongAm-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThongAm-Windows-x64
+          path: ThongAm-Windows-x64.zip
+
+  publish-release:
+    needs: [build-android, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ThongAm-Android-APK
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: ThongAm-Windows-x64
+          path: release-assets
+      - name: Create or update GitHub Release v1.1.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.0
+          name: "Thông Âm v1.1.0 — Android APK & Windows Laptop (Đám mây 24/7)"
+          body: |
+            ### Thông Âm v1.1.0 (Chạy 24/7 không cần khóa API, không cần bật máy chủ riêng)
+            - **Dùng trực tiếp trên Web 24/7 (HTTPS):** https://japanvisalinkvn-lgtm.github.io/thongam/
+            - **Điện thoại Android:** tải `ThongAm-Android.apk` bên dưới và bấm Cài đặt.
+            - **Laptop Windows (x64):** tải `ThongAm-Windows-x64.zip`, giải nén và chạy `thongam_app.exe`.
+          files: |
+            release-assets/ThongAm-Android.apk
+            release-assets/ThongAm-Windows-x64.zip
+          make_latest: true
